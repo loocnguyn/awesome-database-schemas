@@ -140,3 +140,50 @@ BEGIN
 EXCEPTION
   WHEN check_violation THEN NULL;
 END $$;
+
+-- A normal database role sees only the organisation named in app.org_id, and nothing when it is not set.
+DO $$
+DECLARE
+  v_acme_org_id bigint;
+  v_all_projects bigint;
+  v_acme_projects bigint;
+  v_seen bigint;
+BEGIN
+  SELECT id INTO STRICT v_acme_org_id FROM organisations WHERE slug = 'acme-labs';
+  SELECT count(*), count(*) FILTER (WHERE org_id = v_acme_org_id) INTO v_all_projects, v_acme_projects FROM projects;
+  IF v_acme_projects = 0 OR v_acme_projects = v_all_projects THEN
+    RAISE EXCEPTION 'the seed needs projects in two organisations';
+  END IF;
+  CREATE ROLE tenant_check_role;
+  GRANT SELECT ON projects TO tenant_check_role;
+  SET LOCAL ROLE tenant_check_role;
+  SELECT count(*) INTO v_seen FROM projects;
+  IF v_seen <> 0 THEN RAISE EXCEPTION 'accepted bad data: projects visible without an organisation'; END IF;
+  PERFORM set_config('app.org_id', v_acme_org_id::text, true);
+  SELECT count(*) INTO v_seen FROM projects;
+  IF v_seen <> v_acme_projects THEN RAISE EXCEPTION 'accepted bad data: projects of another organisation are visible'; END IF;
+  RESET ROLE;
+  PERFORM set_config('app.org_id', '', true);
+  DROP OWNED BY tenant_check_role;
+  DROP ROLE tenant_check_role;
+END $$;
+
+-- A normal database role cannot write into another organisation.
+DO $$
+DECLARE
+  v_acme_org_id bigint;
+  v_other_org_id bigint;
+BEGIN
+  SELECT id INTO STRICT v_acme_org_id FROM organisations WHERE slug = 'acme-labs';
+  SELECT id INTO STRICT v_other_org_id FROM organisations WHERE slug = 'northwind-ops';
+  CREATE ROLE tenant_check_role;
+  GRANT INSERT ON audit_logs TO tenant_check_role;
+  SET LOCAL ROLE tenant_check_role;
+  PERFORM set_config('app.org_id', v_acme_org_id::text, true);
+  INSERT INTO audit_logs (org_id, action, entity_type, entity_id) VALUES (v_other_org_id, 'project.deleted', 'project', 1);
+  RAISE EXCEPTION 'accepted bad data: wrote into another organisation';
+EXCEPTION
+  WHEN insufficient_privilege THEN
+    -- A missing grant has the same error code, so make sure the policy is what refused the row.
+    IF SQLERRM NOT LIKE '%row-level security%' THEN RAISE; END IF;
+END $$;
