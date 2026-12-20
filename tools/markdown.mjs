@@ -1,6 +1,6 @@
 // The small part of Markdown that the guides use: paragraphs, lists, tables, code, headings, bold, italics and links.
-export const escape = (text) =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+export const escape = (text) => text.replaceAll(/[&<>"]/g, (character) => ENTITIES[character]);
 
 export function inline(text, link) {
   return text
