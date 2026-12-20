@@ -4,6 +4,8 @@ Ten PostgreSQL database designs for common apps. Each one has a diagram, tables 
 
 Every schema is tested on a real PostgreSQL server on each change, including attempts to write bad data that the database must refuse.
 
+**Read them on the website, with diagrams you can click: https://loocnguyn.github.io/awesome-database-schemas/**
+
 ## Schemas
 
 | Schema | Tables | The hard part it solves |
@@ -58,6 +60,14 @@ bash tools/test.sh
 ```
 
 It creates a temporary database for each schema and deletes it afterwards.
+
+## Build the website
+
+```sh
+node tools/build.mjs
+```
+
+It reads the files in `schemas/` and writes `dist/`. It stops when a diagram and its tables do not match.
 
 ## Contributing
 
